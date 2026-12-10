@@ -72,7 +72,7 @@ function shell() {
     <header class="top"><div class="top-inner">
       <a class="brand" href="/" aria-label="ShayanTypes home"><b>${logo}</b><span>shayan<strong>types</strong></span></a>
       <nav aria-label="Practice modes"><a href="/" data-page ${pinky ? '' : 'aria-current="page"'}>${icon('keyboard')}Typing test</a><a href="/pinky" data-page ${pinky ? 'aria-current="page"' : ''}>${icon('hand')}Pinky Lab</a></nav>
-      <div class="utilities"><button class="icon-button" id="sound"></button><i></i><button id="history" class="utility-btn" title="Practice history">${icon('history')}<span>History</span></button><button id="account-button" class="utility-btn account-button" aria-label="Sign in">Sign in</button></div>
+      <div class="utilities"><button class="icon-button" id="sound"></button><i></i><button id="history" class="utility-btn" aria-label="History" title="Practice history">${icon('history')}<span>History</span></button><button id="account-button" class="utility-btn account-button" aria-label="Sign in">Sign in</button></div>
     </div></header>
     <main>
       <div class="page-heading"><h1>${pinky ? 'Pinky Lab' : 'Typing test'}<em>.</em></h1>${pinky ? '<button id="camera-button" class="subtle">' + icon('camera') + '<span>Finger check</span></button>' : '<span class="locale">' + icon('globe') + 'English</span>'}</div>

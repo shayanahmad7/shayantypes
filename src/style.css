@@ -1193,3 +1193,12 @@ dialog[open] {
     padding: 6px 8px;
   }
 }
+@media (max-width: 380px) {
+  .utilities {
+    gap: 3px;
+  }
+  .utilities > i,
+  .account-button svg {
+    display: none;
+  }
+}
