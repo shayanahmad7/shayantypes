@@ -60,7 +60,7 @@ function shell() {
   document.title = (pinky ? 'Pinky Lab' : 'Typing test') + ' · ShayanTypes'
   $('#app').innerHTML = `
     <header class="top"><div class="top-inner">
-      <a class="brand" data-page href="/" aria-label="ShayanTypes home"><b>${logo}</b><span>shayan<strong>types</strong></span></a>
+      <a class="brand" href="/" aria-label="ShayanTypes home"><b>${logo}</b><span>shayan<strong>types</strong></span></a>
       <nav aria-label="Practice modes"><a href="/" data-page ${pinky ? '' : 'aria-current="page"'}>${icon('keyboard')}Typing test</a><a href="/pinky" data-page ${pinky ? 'aria-current="page"' : ''}>${icon('hand')}Pinky Lab</a></nav>
       <div class="utilities"><button class="icon-button" id="sound"></button><i></i><button id="history" class="utility-btn" title="Practice history">${icon('history')}<span>History</span></button></div>
     </div></header>
@@ -551,7 +551,8 @@ document.addEventListener('click', (e) => {
     if (location.pathname !== link.pathname) {
       history.pushState({}, '', link.pathname)
       navigate()
-    } else focusInput()
+    } else if (run.finished) reset()
+    else focusInput()
     return
   }
   const button = e.target.closest('button')
