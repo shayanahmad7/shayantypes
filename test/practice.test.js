@@ -133,3 +133,30 @@ test('pinky flow advances after a typo, and strict practice waits', () => {
   assert.equal(flow.entered.length, 1)
   assert.equal(strict.entered.length, 0)
 })
+
+test('live counters follow word edits, extras and corrections', () => {
+  const run = createRun('fast steady pace')
+  const check = (correct, words) => {
+    assert.equal(run.correct, correct)
+    assert.equal(run.completedWords, words)
+    assert.equal(
+      run.correct,
+      run.entered.filter((value) => value === true).length,
+    )
+  }
+  for (const char of 'fox ') accept(run, char)
+  check(2, 1)
+  undo(run)
+  check(1, 0)
+  undo(run)
+  undo(run)
+  check(1, 0)
+  for (const char of 'astxx ') accept(run, char)
+  check(5, 1)
+  undo(run)
+  undo(run)
+  undo(run)
+  check(4, 0)
+  for (const char of ' steady pace') accept(run, char)
+  check(16, 2)
+})

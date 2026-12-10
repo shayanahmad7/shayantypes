@@ -1,3 +1,4 @@
+import { createPassageView } from './passage-view.js'
 import {
   account,
   refreshAccount,
@@ -25,11 +26,12 @@ import { icon, logo, escapeHtml as esc, readSaved, save } from './ui.js'
 import { anchors, calibrate } from './finger-check.js'
 
 const $ = (q) => document.querySelector(q)
+const reduceMotion = matchMedia('(prefers-reduced-motion: reduce)')
 const options = { ...defaults, ...readSaved('settings', {}) }
 let pinky = location.pathname.replace(/\/$/, '') === '/pinky'
 let run,
   tick,
-  targets = [],
+  passageView,
   keys = new Map(),
   audio
 let previousTarget,
@@ -88,7 +90,7 @@ function shell() {
       </section>
       <section id="results" class="results" aria-label="Test results" hidden></section>
       <section class="guide" aria-label="Keyboard guide">
-        <div class="guide-head"><button id="guide-toggle" class="guide-toggle">${icon('keyboard')}<span>Key guide</span>${icon('chevron')}</button><div id="key-hint" class="key-hint"></div></div>
+        <div class="guide-head"><button id="guide-toggle" class="guide-toggle">${icon('keyboard')}<span>Key guide</span>${icon('chevron')}</button><div id="key-hint" class="key-hint"><span class="legend-dot"></span>Next key <b id="next-letter"></b><i></i><span id="next-finger"></span></div></div>
         <div id="desk" class="desk"><div class="board" aria-hidden="true">${keyboardHTML()}</div></div>
       </section>
       <div class="bottom"><div><span class="layout-label">${icon('keyboard')}US QWERTY</span></div><span class="shortcut"><kbd>esc</kbd> restart</span></div>
@@ -98,6 +100,8 @@ function shell() {
     <dialog id="camera-dialog" aria-labelledby="camera-title"><div class="modal-head"><h2 id="camera-title">Finger check</h2><button data-close class="icon-button" aria-label="Close finger check">${icon('close')}</button></div>
       <p class="modal-copy" id="cam-copy"></p><div id="cam-frame" hidden><video id="video" muted playsinline></video><div id="markers"></div></div><div class="cam-status" id="cam-status" role="status"></div><div id="cam-actions"></div>
     </dialog><div id="video-dock"></div><div class="sr" role="status" id="announcement"></div>`
+  passageView?.stop()
+  passageView = createPassageView($('#prompt'), showNextKey)
   keys = new Map(
     [...document.querySelectorAll('.key[data-key]')].map((el) => [
       el.dataset.key,
@@ -183,6 +187,16 @@ function controls() {
       '</div>'
   }
 }
+function currentWord() {
+  const chars = []
+  for (let i = run.edits.length - 1; i >= 0 && run.edits[i].char !== ' '; i--)
+    chars.push(run.edits[i].char)
+  return chars.reverse().join('')
+}
+function syncNativeWord(input) {
+  const value = '\u200b' + currentWord()
+  if (input.value !== value) input.value = value
+}
 function focusInput(force = false) {
   if (run?.finished || $('dialog[open]')) return
   if (force || matchMedia('(pointer:fine)').matches)
@@ -190,107 +204,53 @@ function focusInput(force = false) {
 }
 function reset(focus = true) {
   clearInterval(tick)
+  refillFor = null
   notice = ''
+  keys.get(previousTarget)?.classList.remove('next')
   previousTarget = undefined
   run = createRun(passage(options, pinky, timed() ? 100 : options.words))
   $('.practice').hidden = false
   $('#results').hidden = true
   $('.practice').classList.remove('running')
   $('#prompt').style.transform = ''
-  renderPrompt()
+  $('#read-prompt').textContent = run.prompt
+  passageView.reset(run.prompt)
   $('.capture').value = '\u200b'
   for (const [key, el] of keys)
     el.classList.toggle('allowed', pinky && allowed().includes(key))
-  progress()
+  prepareClock()
   clock()
   if (focus) focusInput()
 }
-function renderPrompt() {
-  $('#read-prompt').textContent = run.prompt
-  $('#prompt').innerHTML = run.prompt
-    .split(' ')
-    .map(
-      (word, i) =>
-        (i ? '<span class="char gap"> </span>' : '') +
-        '<span class="word">' +
-        [...word]
-          .map((ch) => '<span class="char">' + esc(ch) + '</span>')
-          .join('') +
-        '</span>',
-    )
-    .join('')
-  targets = [...$('#prompt').querySelectorAll('.char')]
-  paintRange(0, run.entered.length)
-  for (const idx of run.extras.keys()) paintExtras(idx)
-  $('#prompt').insertAdjacentHTML(
-    'beforeend',
-    '<i id="caret" aria-hidden="true"></i>',
-  )
-}
-function paintRange(start, end) {
-  for (let i = start; i < end; i++) {
-    const state = run.entered[i]
-    targets[i].className =
-      'char' +
-      (run.prompt[i] === ' ' ? ' gap' : '') +
-      (state === undefined
-        ? ''
-        : state === null
-          ? ' skipped'
-          : state
-            ? ' correct'
-            : ' wrong')
-  }
-}
-function paintExtras(index) {
-  const word = targets[index]?.previousElementSibling
-  if (!word?.classList.contains('word')) return
-  let extra = word.querySelector('.extra')
-  const text = run.extras.get(index)
-  if (!text) {
-    extra?.remove()
-    return
-  }
-  if (!extra) {
-    extra = document.createElement('span')
-    extra.className = 'extra'
-    word.append(extra)
-  }
-  extra.textContent = text
-}
-function progress() {
-  const idx = run.entered.length,
-    ch = run.prompt[idx]
-  $('#prompt .current')?.classList.remove('current')
-  if (targets[idx]) {
-    targets[idx].classList.add('current')
-    const prompt = $('#prompt')
-    const rect = targets[idx].getBoundingClientRect()
-    const bounds = prompt.getBoundingClientRect()
-    const rowHeight = parseFloat(getComputedStyle(prompt).lineHeight)
-    const top = rect.top - bounds.top
-    const offset = Math.max(0, Math.floor(top / rowHeight) - 1) * rowHeight
-    const caret = $('#caret')
-    caret.style.height = rect.height + 'px'
-    caret.style.transform =
-      'translate3d(' + (rect.left - bounds.left - 1) + 'px,' + top + 'px,0)'
-    prompt.style.transform = 'translateY(-' + offset + 'px)'
-  }
+function showNextKey(ch) {
   const key = baseKey(ch)
   if (previousTarget !== key || previousTarget === undefined) {
-    document.querySelector('.key.next')?.classList.remove('next')
+    keys.get(previousTarget)?.classList.remove('next')
     keys.get(key)?.classList.add('next')
-    $('#key-hint').innerHTML = ch
-      ? '<span class="legend-dot"></span>Next key <b>' +
-        esc(ch === ' ' ? 'Space' : ch.toUpperCase()) +
-        '</b><i></i>' +
-        finger(ch)
-      : ''
+    $('#key-hint').hidden = false
+    $('#next-letter').textContent = ch === ' ' ? 'Space' : ch.toUpperCase()
+    $('#next-finger').textContent = finger(ch)
     previousTarget = key
   }
 }
 function elapsed(now = performance.now()) {
   return run.started === null ? 0 : (now - run.started) / 1000
+}
+function prepareClock() {
+  $('#counter').innerHTML =
+    icon(timed() ? 'timer' : 'words') + '<b></b><span></span>'
+  $('#counter span').textContent = timed() ? 's' : '/ ' + options.words
+  $('#state').innerHTML = '<i></i><span>Ready</span>'
+  $('#hint').className = ''
+  $('#hint').innerHTML = pinky
+    ? matrix
+      ? 'Camera check on · use your thumb for spaces'
+      : 'Use your pinkies · thumb for spaces'
+    : icon('keyboard') + 'Type to start'
+}
+function setText(selector, value) {
+  const node = $(selector)
+  if (node.textContent !== String(value)) node.textContent = value
 }
 function clock() {
   if (run.finished) return
@@ -301,39 +261,56 @@ function clock() {
   }
   const live = run.started !== null,
     stats = metrics(run, seconds)
-  $('#counter').innerHTML = timed()
-    ? icon('timer') +
-      '<b>' +
-      Math.ceil(duration() - seconds) +
-      '</b><span>s</span>'
-    : icon('words') +
-      '<b>' +
-      Math.min(
-        options.words,
-        run.prompt.slice(0, run.entered.length).split(' ').length - 1,
-      ) +
-      '</b><span>/ ' +
-      options.words +
-      '</span>'
-  $('#speed').textContent = live && seconds >= 1 ? stats.wpm : '—'
-  $('#accuracy').textContent = live ? stats.accuracy + '%' : '—'
-  $('#state').innerHTML = '<i></i>' + (live ? 'Typing' : 'Ready')
+  setText(
+    '#counter b',
+    timed() ? Math.ceil(duration() - seconds) : run.completedWords,
+  )
+  setText('#speed', live && seconds >= 1 ? stats.wpm : '—')
+  setText('#accuracy', live ? stats.accuracy + '%' : '—')
   if (notice && performance.now() >= noticeUntil) notice = ''
-  $('#hint').className = notice ? 'feedback' : ''
-  $('#hint').innerHTML = notice
-    ? esc(notice)
-    : pinky
-      ? matrix
-        ? 'Camera check on · use your thumb for spaces'
-        : 'Use your pinkies · thumb for spaces'
-      : live
-        ? 'Keep typing'
-        : icon('keyboard') + 'Type to start'
+  if (live) {
+    $('#hint').classList.toggle('feedback', Boolean(notice))
+    setText(
+      '#hint',
+      notice ||
+        (pinky
+          ? matrix
+            ? 'Camera check on · use your thumb for spaces'
+            : 'Use your pinkies · thumb for spaces'
+          : 'Keep typing'),
+    )
+  }
 }
 function feedback(message) {
   notice = message
   noticeUntil = performance.now() + 1400
   $('#announcement').textContent = message
+}
+// Timed tests keep a few lines ahead. Prepare the next block between inputs;
+// very large composed inputs can still extend the passage synchronously.
+let refillFor = null
+function refillPassage() {
+  const owner = run
+  const remaining = owner.prompt.length - owner.entered.length
+  if (remaining >= 160) return
+  const append = () => {
+    if (refillFor !== owner || run !== owner || owner.finished) return
+    refillFor = null
+    const extension = passage(options, pinky, 60)
+    owner.prompt += ' ' + extension
+    passageView.append(extension)
+    $('#read-prompt').append(' ' + extension)
+  }
+  if (remaining === 0) {
+    refillFor = owner
+    append()
+    return
+  }
+  if (refillFor === owner) return
+  refillFor = owner
+  if (window.requestIdleCallback)
+    window.requestIdleCallback(append, { timeout: 180 })
+  else setTimeout(append, 0)
 }
 function inputChar(ch) {
   if (!ch || ch.length !== 1 || run.finished || $('dialog[open]')) return
@@ -347,6 +324,7 @@ function inputChar(ch) {
     run.started = now
     tick = setInterval(clock, 150)
     $('.practice').classList.add('running')
+    setText('#state span', 'Typing')
     clock()
   }
   const idx = run.entered.length,
@@ -363,17 +341,16 @@ function inputChar(ch) {
   const ok = accept(run, ch, strict, cameraIssue)
   if (ok === undefined) return
   const cap = keys.get(baseKey(ch))
-  if (cap && cap.animate)
+  if (cap && options.guide && !reduceMotion.matches && cap.animate)
     cap.animate(
       [
         {
-          filter: ok ? 'brightness(1.35)' : 'brightness(1.1)',
           borderColor: ok ? 'var(--accent)' : 'var(--error)',
-          transform: 'translateY(2px)',
+          transform: 'translateY(1px)',
         },
-        { filter: 'brightness(1)', transform: 'translateY(0)' },
+        { transform: 'translateY(0)' },
       ],
-      { duration: 180 },
+      { duration: 85, easing: 'ease-out' },
     )
   clickSound(ok)
   if (strict && !ok) {
@@ -383,7 +360,7 @@ function inputChar(ch) {
           ? 'Outside this drill · try ' + displayKey(expected)
           : 'Try ' + displayKey(expected)),
     )
-    targets[idx]?.animate?.(
+    passageView.current?.animate?.(
       [{ color: 'var(--error)' }, { color: 'var(--pending)' }],
       { duration: 300 },
     )
@@ -391,17 +368,14 @@ function inputChar(ch) {
     return
   }
   notice = ''
-  paintRange(idx, run.entered.length)
-  if (run.entered.length === idx) paintExtras(idx)
-  if (timed() && run.prompt.length - run.entered.length < 60) {
-    run.prompt += ' ' + passage(options, pinky, 60)
-    renderPrompt()
-  }
+  passageView.paintRange(run, idx, run.entered.length)
+  if (run.entered.length === idx) passageView.paintExtras(run, idx)
+  if (timed()) refillPassage()
   if (run.entered.length === run.prompt.length) {
     finish(Math.max(elapsed(), 0.001))
     return
   }
-  progress()
+  passageView.move(run.entered.length)
 }
 const displayKey = (ch) => (ch === ' ' ? 'Space' : ch.toUpperCase())
 function backspace(word = false) {
@@ -413,20 +387,21 @@ function backspace(word = false) {
   const end = run.entered.length
   do {
     const edit = undo(run)
-    if (edit.extra) paintExtras(edit.start)
+    if (edit.extra) passageView.paintExtras(run, edit.start)
   } while (
     word &&
     run.edits.length &&
     run.prompt[run.entered.length - 1] !== ' '
   )
-  paintRange(run.entered.length, end)
+  passageView.paintRange(run, run.entered.length, end)
   notice = ''
-  progress()
+  passageView.move(run.entered.length)
   clock()
 }
 function finish(seconds) {
   if (run.finished) return
   clearInterval(tick)
+  refillFor = null
   run.finished = true
   const result = {
     id: crypto.randomUUID(),
@@ -452,7 +427,8 @@ function finish(seconds) {
   }
   $('.practice').hidden = true
   $('#results').hidden = false
-  $('#key-hint').textContent = ''
+  passageView.stop()
+  $('#key-hint').hidden = true
   document.querySelector('.key.next')?.classList.remove('next')
   const misses = [...run.misses].sort((a, b) => b[1] - a[1]).slice(0, 3)
   const review = misses.length
@@ -618,55 +594,73 @@ function bind() {
   $('#type-area').onclick = () => focusInput(true)
   const input = $('.capture')
   input.onkeydown = (e) => {
-    if (e.key === 'Backspace' && !e.isComposing && (e.ctrlKey || e.altKey)) {
+    if (e.isComposing || e.keyCode === 229) return
+    if (e.key === 'Backspace' && (e.ctrlKey || e.altKey)) {
       e.preventDefault()
       backspace(true)
+      syncNativeWord(input)
       return
     }
-    if (e.ctrlKey || e.metaKey || e.altKey || e.isComposing) return
+    if (e.ctrlKey || e.metaKey || e.altKey) return
     if (e.key === 'Backspace') {
       e.preventDefault()
       backspace()
+      syncNativeWord(input)
       return
     }
     if (e.key.length === 1) {
       e.preventDefault()
-      if (!e.repeat) inputChar(e.key)
+      if (!e.repeat || !(pinky && (options.strict || matrix))) inputChar(e.key)
+      syncNativeWord(input)
     }
   }
-  const clearCapture = () => {
-    input.value = '\u200b'
+  function commitNativeWord(inputType) {
+    if (!input.isConnected || run.finished) return
+    const previous = currentWord()
+    const next = input.value.replace(/^\u200b/, '')
+    if (!previous && !input.value && inputType === 'deleteContentBackward') {
+      backspace()
+    } else {
+      // A mobile keyboard can replace a provisional word in one operation.
+      // Keep its unchanged prefix, roll back the old ending, then score the new one.
+      let common = 0
+      while (
+        common < previous.length &&
+        common < next.length &&
+        previous[common] === next[common]
+      )
+        common++
+      for (let i = previous.length; i > common; i--) backspace()
+      for (const char of next.slice(common))
+        if (!/[\r\n\t]/.test(char)) inputChar(char)
+    }
+    syncNativeWord(input)
   }
-  const typeText = (text) => {
-    for (const char of text || '') if (!/[\r\n\t]/.test(char)) inputChar(char)
+  let composing = false
+  input.oncompositionstart = () => {
+    composing = true
+  }
+  input.oncompositionend = () => {
+    composing = false
+    queueMicrotask(() => {
+      if (!composing) commitNativeWord('compositionend')
+    })
   }
   input.onbeforeinput = (e) => {
-    if (e.isComposing || e.inputType === 'insertCompositionText') return
-    if (!e.cancelable) return
-    e.preventDefault()
     if (
-      e.inputType === 'deleteContentBackward' ||
-      e.inputType === 'deleteWordBackward'
+      [
+        'insertLineBreak',
+        'insertParagraph',
+        'insertFromPaste',
+        'insertFromDrop',
+        'historyUndo',
+        'historyRedo',
+      ].includes(e.inputType)
     )
-      backspace(e.inputType === 'deleteWordBackward')
-    if (e.inputType === 'insertText' || e.inputType === 'insertReplacementText')
-      typeText(e.data)
-    clearCapture()
-  }
-  input.oncompositionend = (e) => {
-    typeText(e.data)
-    clearCapture()
+      e.preventDefault()
   }
   input.oninput = (e) => {
-    if (e.isComposing) return
-    if (e.inputType === 'insertText' || e.inputType === 'insertReplacementText')
-      typeText(e.data ?? input.value.replace('\u200b', ''))
-    else if (
-      e.inputType === 'deleteContentBackward' ||
-      e.inputType === 'deleteWordBackward'
-    )
-      backspace(e.inputType === 'deleteWordBackward')
-    clearCapture()
+    if (!e.isComposing && !composing) commitNativeWord(e.inputType)
   }
   input.onpaste = input.ondrop = (e) => e.preventDefault()
 }
@@ -732,6 +726,7 @@ document.addEventListener('keydown', (e) => {
     e.preventDefault()
     focusInput(true)
     inputChar(e.key)
+    syncNativeWord($('.capture'))
   }
 })
 function navigate() {
@@ -741,7 +736,7 @@ function navigate() {
 }
 window.addEventListener('popstate', navigate)
 window.addEventListener('resize', () => {
-  if (!run.finished) progress()
+  if (!run.finished) passageView.invalidate()
 })
 window.addEventListener('pagehide', () => {
   stopCamera()
@@ -900,5 +895,5 @@ if (new URLSearchParams(location.search).get('signin') === 'failed') {
   })
 }
 document.fonts.ready.then(() => {
-  if (!run.finished) progress()
+  if (!run.finished) passageView.invalidate()
 })

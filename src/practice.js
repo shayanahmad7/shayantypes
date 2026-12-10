@@ -55,6 +55,8 @@ export function createRun(prompt) {
   return {
     prompt,
     entered: [],
+    correct: 0,
+    completedWords: 0,
     extras: new Map(),
     edits: [],
     attempts: 0,
@@ -82,10 +84,12 @@ export function accept(run, char, strict = false, cameraIssue = '') {
     run.attempts += end - start
     if (separator >= 0) {
       run.entered.push(true)
+      run.correct++
+      run.completedWords++
       run.attempts++
       run.hits++
     }
-    run.edits.push({ start })
+    run.edits.push({ start, char })
     return true
   }
 
@@ -96,10 +100,12 @@ export function accept(run, char, strict = false, cameraIssue = '') {
   if ((strict || cameraIssue) && !right) return false
   if (expected === ' ' && char !== ' ') {
     run.extras.set(start, (run.extras.get(start) || '') + char)
-    run.edits.push({ start, extra: true })
+    run.edits.push({ start, char, extra: true })
   } else {
+    if (right) run.correct++
+    if (expected === ' ') run.completedWords++
     run.entered.push(right)
-    run.edits.push({ start })
+    run.edits.push({ start, char })
   }
   return right
 }
@@ -110,11 +116,17 @@ export function undo(run) {
     const rest = run.extras.get(edit.start).slice(0, -1)
     if (rest) run.extras.set(edit.start, rest)
     else run.extras.delete(edit.start)
-  } else run.entered.length = edit.start
+  } else {
+    for (let i = edit.start; i < run.entered.length; i++) {
+      if (run.entered[i] === true) run.correct--
+      if (run.prompt[i] === ' ') run.completedWords--
+    }
+    run.entered.length = edit.start
+  }
   return edit
 }
 export function metrics(run, seconds) {
-  const correct = run.entered.reduce((sum, ok) => sum + Number(ok), 0)
+  const correct = run.correct
   return {
     wpm: seconds > 0 ? Math.round((correct * 12) / seconds) : 0,
     accuracy: run.attempts ? Math.round((100 * run.hits) / run.attempts) : 100,
