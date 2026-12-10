@@ -304,7 +304,8 @@ function inputChar(ch) {
     cap.animate(
       [
         {
-          filter: ok ? 'brightness(1.7)' : 'brightness(1.4) sepia(.7)',
+          filter: ok ? 'brightness(1.35)' : 'brightness(1.1)',
+          borderColor: ok ? 'var(--accent)' : 'var(--error)',
           transform: 'translateY(2px)',
         },
         { filter: 'brightness(1)', transform: 'translateY(0)' },

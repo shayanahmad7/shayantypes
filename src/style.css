@@ -1,14 +1,17 @@
 :root {
   color-scheme: dark;
-  --bg: #151517;
-  --panel: #1c1c1f;
-  --border: #313135;
-  --text: #f1eeeb;
-  --muted: #a4a2a5;
-  --dim: #8c898d;
-  --pending: #999699;
-  --accent: #ffae80;
-  --error: #ff8992;
+  --bg: #1a2e50;
+  --panel: #223b60;
+  --border: #395474;
+  --text: #eff6ff;
+  --muted: #b6c8df;
+  --dim: #a2b9d5;
+  --pending: #a5bbd7;
+  --accent: #8be8ed;
+  --selected: #284863;
+  --hover: #2a4265;
+  --on-accent: #143446;
+  --error: #ffabc1;
   --mono: 'IBM Plex Mono', ui-monospace, monospace;
   --sans: 'DM Sans Variable', system-ui, sans-serif;
   font-family: var(--sans);
@@ -77,7 +80,7 @@ button:hover {
   display: none !important;
 }
 .top {
-  border-bottom: 1px solid #2b2b2e;
+  border-bottom: 1px solid var(--border);
 }
 .top-inner {
   height: 78px;
@@ -104,8 +107,8 @@ button:hover {
   height: 34px;
   border-radius: 10px;
   background: var(--accent);
-  color: #28201d;
-  box-shadow: inset 0 1px 0 #ffd3ac;
+  color: var(--on-accent);
+  box-shadow: inset 0 1px 0 #c9f9fc;
 }
 .brand b svg {
   width: 26px;
@@ -113,7 +116,7 @@ button:hover {
 }
 .brand strong {
   font-weight: 470;
-  color: #c5bfc0;
+  color: #c9d9ef;
 }
 .top nav {
   display: flex;
@@ -143,11 +146,11 @@ button:hover {
 }
 .top nav a:hover {
   color: var(--text);
-  background: #202022;
+  background: var(--hover);
 }
 .top nav a[aria-current] {
   color: var(--accent);
-  background: #2c2523;
+  background: var(--selected);
 }
 .utilities {
   margin-left: auto;
@@ -173,7 +176,7 @@ button:hover {
 .utility-btn:hover,
 .subtle:hover,
 .guide-toggle:hover {
-  background: #2a292c;
+  background: var(--hover);
 }
 .icon-button[aria-pressed='true'] {
   color: var(--accent);
@@ -256,11 +259,11 @@ h1 em {
 .choices button:hover,
 .toggle:hover {
   color: var(--text);
-  background: #222225;
+  background: #293f60;
 }
 .choices button[aria-pressed='true'] {
   color: var(--accent);
-  background: #302724;
+  background: var(--selected);
 }
 .choices button svg {
   width: 16px;
@@ -308,7 +311,7 @@ select option {
 .results {
   position: relative;
   background: var(--panel);
-  border: 1px solid #323235;
+  border: 1px solid var(--border);
   border-radius: 17px;
   overflow: hidden;
 }
@@ -342,7 +345,7 @@ select option {
 }
 .metrics b {
   font-weight: 400;
-  color: #c7c3c4;
+  color: #cbdcf0;
 }
 .metrics > i {
   height: 16px;
@@ -377,7 +380,7 @@ select option {
   width: 6px;
   height: 6px;
   border-radius: 50%;
-  background: #918b87;
+  background: #8da9cb;
 }
 .running .state i,
 .legend-dot {
@@ -426,7 +429,7 @@ select option {
   white-space: pre;
 }
 .char.correct {
-  color: #f6f0e9;
+  color: var(--text);
 }
 .char.wrong {
   color: var(--error);
@@ -435,7 +438,7 @@ select option {
   text-underline-offset: 5px;
 }
 .char.wrong.gap {
-  background: #633b41;
+  background: #773f5c;
   border-radius: 2px;
 }
 .char.current:before {
@@ -469,7 +472,7 @@ select option {
 }
 .practice-foot {
   min-height: 52px;
-  border-top: 1px solid #2d2d30;
+  border-top: 1px solid var(--border);
   justify-content: space-between;
   padding: 4px 22px 4px 29px;
   gap: 8px;
@@ -508,7 +511,7 @@ select option {
 .guide-toggle {
   margin-left: -6px;
   font-weight: 570;
-  color: #c4c0c0;
+  color: #cbdbef;
   gap: 8px;
   font-size: 14px;
 }
@@ -542,10 +545,10 @@ select option {
   height: 5px;
 }
 .desk {
-  background-color: #19191b;
-  background-image: radial-gradient(#323033 0.85px, transparent 0.85px);
+  background-color: #1e3457;
+  background-image: radial-gradient(#365171 0.85px, transparent 0.85px);
   background-size: 9px 9px;
-  border: 1px solid #2c2c2f;
+  border: 1px solid var(--border);
   border-radius: 14px;
   padding: 23px 5%;
   display: grid;
@@ -559,13 +562,13 @@ select option {
   width: min(100%, 706px);
   display: grid;
   gap: var(--keygap);
-  background: linear-gradient(175deg, #333338, #2e2e32 45%, #29292c);
-  border: 1px solid #47454a;
+  background: linear-gradient(175deg, #405c80, #344d71 45%, #2a4266);
+  border: 1px solid #547096;
   box-shadow:
-    inset 0 1px 0 #47474c,
-    inset 0 -3px 0 #222225,
-    0 2px 0 1px #101012,
-    0 9px 15px #0005;
+    inset 0 1px 0 #5c799d,
+    inset 0 -3px 0 #293f60,
+    0 2px 0 1px #122542,
+    0 9px 15px #0d214366;
   border-radius: 12px;
   user-select: none;
 }
@@ -583,13 +586,13 @@ select option {
   gap: 2px;
   height: clamp(23px, 5.3cqw, 37px);
   border-radius: 5px;
-  border: 1px solid #49484e;
+  border: 1px solid #57759a;
   box-shadow:
-    inset 0 1px 0 #4b4a50,
-    inset 0 -2px 0 #333237,
-    0 2px 1px #17171a;
-  background: linear-gradient(#424146, #3c3b40);
-  color: #d4d0d0;
+    inset 0 1px 0 #627fa4,
+    inset 0 -2px 0 #344d71,
+    0 2px 1px #1a304f;
+  background: linear-gradient(#45638b, #3d587f);
+  color: #edf5ff;
   font: 400 clamp(8px, 1.7cqw, 12px) / 1 var(--mono);
 }
 .key:has(small) {
@@ -598,16 +601,16 @@ select option {
 }
 .key small {
   font-size: 0.73em;
-  color: #aaa5a7;
+  color: #d0e3f7;
 }
 .key.modifier {
-  background: linear-gradient(#36353a, #313035);
+  background: linear-gradient(#364f75, #2f476c);
   box-shadow:
-    inset 0 1px 0 #414046,
-    inset 0 -2px 0 #29282d,
-    0 2px 1px #17171a;
-  border-color: #403f44;
-  color: #b8b3b5;
+    inset 0 1px 0 #4b678d,
+    inset 0 -2px 0 #2a3f5e,
+    0 2px 1px #1a304f;
+  border-color: #50688a;
+  color: #c8daef;
   font-size: clamp(6px, 1.37cqw, 10px);
 }
 .key.modifier svg {
@@ -617,34 +620,34 @@ select option {
 .key.space svg {
   width: 20px;
   height: 17px;
-  color: #939094;
+  color: #a6c0df;
 }
 .key.return {
-  background: linear-gradient(#a46e55, #94624d);
+  background: linear-gradient(#506aa4, #425b94);
   box-shadow:
-    inset 0 1px 0 #ba8168,
-    inset 0 -2px 0 #79503e,
-    0 2px 1px #17171a;
-  color: #ffddc6;
-  border-color: #b27c63;
+    inset 0 1px 0 #6e89c5,
+    inset 0 -2px 0 #334878,
+    0 2px 1px #1a304f;
+  color: #edf3ff;
+  border-color: #6a85ba;
 }
 .key.allowed {
-  border-color: #9b7767;
-  background: #4b3c36;
-  color: #ffccae;
+  border-color: #598e9e;
+  background: #2b566c;
+  color: #ccf7fc;
 }
 .key.next {
-  color: #302019;
-  background: linear-gradient(#ffbd92, #f4a877);
-  border-color: #ffc99f;
+  color: var(--on-accent);
+  background: linear-gradient(#a4f1f3, #7adce6);
+  border-color: #c2f8fa;
   box-shadow:
-    inset 0 -3px 0 #ce825a,
-    0 2px 1px #17171a,
-    0 0 10px #ffae8016;
+    inset 0 -3px 0 #57b4c4,
+    0 2px 1px #1a304f,
+    0 0 10px #8be8ed22;
 }
 .key.next small,
 .key.space.next svg {
-  color: #543b32;
+  color: #224b60;
 }
 .key.homing:after {
   content: '';
@@ -653,7 +656,7 @@ select option {
   border-radius: 2px;
   width: 9px;
   height: 1px;
-  background: #848084;
+  background: #8da7c8;
 }
 .bottom {
   display: flex;
@@ -669,11 +672,11 @@ select option {
 }
 .shortcut kbd {
   font: 11px var(--mono);
-  border: 1px solid #39373b;
+  border: 1px solid #456082;
   border-bottom-width: 2px;
   padding: 1px 5px;
   border-radius: 4px;
-  color: #a8a2a2;
+  color: #b0c4df;
 }
 .bottom .subtle {
   margin-left: -8px;
@@ -735,15 +738,15 @@ select option {
 }
 .accent-btn {
   background: var(--accent);
-  color: #32241f;
+  color: var(--on-accent);
   border-radius: 8px;
   padding: 9px 13px;
   font-size: 14px;
   font-weight: 650;
 }
 .accent-btn:hover {
-  background: #ffc39d;
-  color: #32241f;
+  background: #b8f4f7;
+  color: var(--on-accent);
 }
 .accent-btn svg {
   width: 16px;
@@ -751,15 +754,15 @@ select option {
 }
 dialog {
   width: min(calc(100vw - 36px), 520px);
-  background: #211f22;
+  background: #243e62;
   color: var(--text);
-  border: 1px solid #423e41;
+  border: 1px solid #496487;
   border-radius: 16px;
   padding: 23px;
-  box-shadow: 0 24px 100px #0006;
+  box-shadow: 0 24px 100px #0b20476b;
 }
 dialog::backdrop {
-  background: #0a090ad9;
+  background: #102443d9;
 }
 dialog[open] {
   animation: arrive 0.15s ease-out;
@@ -809,7 +812,7 @@ dialog[open] {
   position: absolute;
   transform: translate(-50%, -50%);
   background: var(--accent);
-  color: #272021;
+  color: var(--on-accent);
   padding: 1px 4px;
   border-radius: 5px;
   font: 12px var(--mono);
@@ -1044,8 +1047,8 @@ dialog[open] {
     border-radius: 3px;
     font-size: 1.95cqw;
     box-shadow:
-      inset 0 -1px 0 #333237,
-      0 1px 0 #17171a;
+      inset 0 -1px 0 #344d71,
+      0 1px 0 #1a304f;
   }
   .key.modifier {
     font-size: 1.45cqw;
