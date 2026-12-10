@@ -10,6 +10,7 @@ export const defaults = {
   hand: 'both',
   drill: 'reach',
   pinkyTime: 30,
+  strict: false,
   numbers: false,
   punctuation: false,
   sound: false,
@@ -54,6 +55,8 @@ export function createRun(prompt) {
   return {
     prompt,
     entered: [],
+    extras: new Map(),
+    edits: [],
     attempts: 0,
     hits: 0,
     misses: new Map(),
@@ -61,16 +64,54 @@ export function createRun(prompt) {
     finished: false,
   }
 }
-export function accept(run, char, pinky, cameraIssue = '') {
-  const expected = run.prompt[run.entered.length]
-  if (expected === undefined || run.finished) return
+export function accept(run, char, strict = false, cameraIssue = '') {
+  const start = run.entered.length
+  const expected = run.prompt[start]
+  if (!expected || run.finished) return
+  const wordStart = start === 0 || run.prompt[start - 1] === ' '
+  if (!strict && char === ' ' && wordStart) return
+
+  if (!strict && !cameraIssue && char === ' ' && expected !== ' ') {
+    const separator = run.prompt.indexOf(' ', start)
+    const end = separator < 0 ? run.prompt.length : separator
+    for (let i = start; i < end; i++) {
+      run.entered.push(null)
+      const missed = run.prompt[i]
+      run.misses.set(missed, (run.misses.get(missed) || 0) + 1)
+    }
+    run.attempts += end - start
+    if (separator >= 0) {
+      run.entered.push(true)
+      run.attempts++
+      run.hits++
+    }
+    run.edits.push({ start })
+    return true
+  }
+
   const right = char === expected && !cameraIssue
   run.attempts++
   if (right) run.hits++
-  else run.misses.set(expected, (run.misses.get(expected) ?? 0) + 1)
-  if (pinky && !right) return false
-  run.entered.push(right)
+  else run.misses.set(expected, (run.misses.get(expected) || 0) + 1)
+  if ((strict || cameraIssue) && !right) return false
+  if (expected === ' ' && char !== ' ') {
+    run.extras.set(start, (run.extras.get(start) || '') + char)
+    run.edits.push({ start, extra: true })
+  } else {
+    run.entered.push(right)
+    run.edits.push({ start })
+  }
   return right
+}
+export function undo(run) {
+  const edit = run.edits.pop()
+  if (!edit) return
+  if (edit.extra) {
+    const rest = run.extras.get(edit.start).slice(0, -1)
+    if (rest) run.extras.set(edit.start, rest)
+    else run.extras.delete(edit.start)
+  } else run.entered.length = edit.start
+  return edit
 }
 export function metrics(run, seconds) {
   const correct = run.entered.reduce((sum, ok) => sum + Number(ok), 0)

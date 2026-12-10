@@ -420,7 +420,8 @@ select option {
 }
 .word {
   display: inline-block;
-  white-space: nowrap;
+  max-width: 100%;
+  overflow-wrap: anywhere;
 }
 .char {
   position: relative;
@@ -441,19 +442,28 @@ select option {
   background: #773f5c;
   border-radius: 2px;
 }
-.char.current:before {
-  content: '';
+#caret {
   position: absolute;
-  left: -1px;
-  top: 5%;
-  height: 98%;
+  pointer-events: none;
+  top: 0;
+  left: 0;
   width: 2px;
+  border-radius: 2px;
   background: var(--accent);
-  border-radius: 3px;
   animation: blink 1.2s step-end infinite;
 }
-.running .char.current:before {
+.running #caret {
   animation: none;
+  transition: transform 65ms linear;
+}
+.char.skipped {
+  text-decoration: underline;
+  text-decoration-color: var(--error);
+  text-underline-offset: 5px;
+}
+.extra {
+  color: var(--error);
+  opacity: 0.85;
 }
 @keyframes blink {
   0%,
@@ -467,6 +477,7 @@ select option {
   }
 }
 #prompt {
+  position: relative;
   transition: transform 0.12s ease-out;
   overflow-wrap: normal;
 }
@@ -1120,4 +1131,65 @@ dialog[open] {
   padding: 2px 5px;
   border: 1px solid var(--border);
   border-radius: 4px;
+}
+.account-button {
+  padding: 7px 11px;
+  background: var(--selected);
+  color: var(--accent);
+}
+#account-content {
+  display: grid;
+  gap: 12px;
+}
+#account-content .accent-btn {
+  justify-self: start;
+}
+#account-content .modal-copy {
+  margin-bottom: 5px;
+}
+.account-name {
+  font-weight: 650;
+}
+.account-option {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 9px;
+  min-height: 43px;
+  border: 1px solid var(--border);
+  background: var(--hover);
+  border-radius: 8px;
+}
+.account-option:hover {
+  background: var(--selected);
+  color: var(--accent);
+}
+.account-option strong {
+  font: 650 18px var(--sans);
+}
+.account-link {
+  color: var(--accent);
+  justify-self: center;
+  padding: 6px 8px;
+  font-size: 14px;
+}
+#account-note:not(:empty),
+.history-scope {
+  margin: 12px 0;
+  color: var(--muted);
+  font-size: 13px;
+}
+@media (max-width: 480px) {
+  .utilities {
+    gap: 6px;
+  }
+  .utilities #history span {
+    display: none;
+  }
+  .utilities button {
+    min-height: 34px;
+  }
+  .account-button {
+    padding: 6px 8px;
+  }
 }

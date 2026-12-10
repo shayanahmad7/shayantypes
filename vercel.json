@@ -1,4 +1,20 @@
 {
   "framework": "vite",
-  "rewrites": [{ "source": "/pinky", "destination": "/index.html" }]
+  "rewrites": [
+    {
+      "source": "/api/auth/:path*",
+      "destination": "/api/gateway?__route=auth/:path*"
+    },
+    {
+      "source": "/api/:page(account|history)",
+      "destination": "/api/gateway?__route=:page"
+    },
+    { "source": "/pinky", "destination": "/index.html" }
+  ],
+  "headers": [
+    {
+      "source": "/api/:path*",
+      "headers": [{ "key": "Cache-Control", "value": "private, no-store" }]
+    }
+  ]
 }

@@ -1,29 +1,63 @@
 # ShayanTypes
 
-A personal typing trainer for US QWERTY keyboards. Open the [typing test](https://shayantypes.vercel.app) or go directly to [Pinky Lab](https://shayantypes.vercel.app/pinky).
+A minimal typing trainer for US QWERTY keyboards, with a dedicated practice space for your pinkies.
 
-- Choose a 15, 30, 60, or 120 second test, or a 10, 25, 50, or 100 word passage. Add punctuation or numbers independently.
-- The first keystroke starts the test. Backspace corrects a character. Escape restarts. The keyboard guide highlights the next key and names the finger to use.
-- Pinky Lab has left, right, and both-hand drills across three key sets. A wrong key leaves the cursor in place. Use your thumb for spaces.
-- Finished tests show WPM, accuracy, errors, and the keys you missed most. WPM counts five correct characters as one word. Accuracy includes errors you later corrected. Settings and the most recent 100 results stay in the current browser.
+**[Start typing](https://shayantypes.vercel.app)** · **[Open Pinky Lab](https://shayantypes.vercel.app/pinky)**
+
+[![ShayanTypes typing test with a navy workspace, a three-line passage, and a keyboard highlighting the next key](docs/typing-test.png)](https://shayantypes.vercel.app)
+
+## Choose a practice mode
+
+| Mode | What you can practice |
+| --- | --- |
+| **Typing test** | Choose 15, 30, 60, or 120 seconds, or a passage of 10, 25, 50, or 100 words. Turn punctuation and numbers on independently. |
+| **Pinky Lab** | Practice with your left hand, right hand, or both. Start on the home row, then add letter rows or the full reach across the keyboard. |
+| **Strict keys** | Turn this on in Pinky Lab when you want to repeat a missed key before moving on. |
+
+Start typing to begin. In continuous practice, typos stay visible, extra letters stay with their word, and **Space** takes you to the next word. **Backspace** lets you fix a letter or reopen a word you just left. **Esc** starts a fresh test.
+
+Results show WPM, accuracy, and your most-missed keys. Five correct characters count as one word. Errors you correct and letters you skip still count toward accuracy.
+
+## Save your progress
+
+Guest tests work immediately. The browser keeps the latest 100 guest results and your settings. Use **Sign in** to save new results to a private account and read them on another device. **History** shows the latest 100 results for the current account. Earlier guest runs stay separate.
+
+You can create an account using a passkey, then sign in with your device or password manager. **Continue with Google** appears on deployments that have Google OAuth credentials configured.
 
 ## Optional finger check
 
-In Pinky Lab, choose **Finger check** and point a camera at your keyboard and fingertips. Click the centers of **1**, **0**, **Z**, and **/** in the live image to calibrate your US ANSI layout. Keep the camera and keyboard in place. Recalibrate after either moves.
+A keyboard can report the key you pressed. To estimate which finger pressed it, open **Finger check** in Pinky Lab and point a camera at your keyboard and fingertips.
 
-For a matching keypress, MediaPipe locates the fingertips in the camera frame. The app projects their positions onto the calibrated keyboard plane and accepts a distinct pinky near the target. An unclear or missing hand leaves the cursor in place. This estimates finger position. Occlusion, camera angle, and fingertips hovering above the keys can affect the result. Spaces skip the camera check.
+1. In the live image, click the centers of **1**, **0**, **Z**, and **/** on your US ANSI keyboard.
+2. Type with the indicated pinky and use your thumb for spaces. The drill waits if the fingertip is hidden or ambiguous.
+3. Recalibrate if the camera or keyboard moves.
 
-The camera is opt-in, and processing runs on the device. Camera frames are neither recorded nor uploaded. The browser downloads the model and tracking runtime only when you enable the feature. To turn it off, open **Finger check on** and choose **Turn off**.
+Finger tracking runs on your device. The model loads when you enable the camera, and video stays in the browser. The result depends on the camera angle and visibility of the keys and fingertips.
 
-## Development
+## Run locally
 
-Use Node.js 22.12+ with npm.
+Use Node.js 22.12 or later.
 
 ```sh
 npm ci
 npm run dev
 ```
 
-`npm test` runs scoring, drill generation, calibration, and fingertip-matching tests. `npm run build` creates the static site in `dist/`. Vercel serves the production deployment from the main branch.
+Guest practice works immediately. Run `npm test` for the scoring, typing, and camera-calibration checks. `npm run build` creates the production frontend in `dist/`.
 
-Hand tracking uses Google's [MediaPipe Hand Landmarker](https://ai.google.dev/edge/mediapipe/solutions/vision/hand_landmarker/web_js) and its [version 1 float16 model](https://storage.googleapis.com/mediapipe-models/hand_landmarker/hand_landmarker/float16/1/hand_landmarker.task). Fonts are self-hosted DM Sans and IBM Plex Mono from Fontsource.
+### Enable accounts
+
+The authentication service uses Better Auth, WebAuthn passkeys, and PostgreSQL. The hosted app uses Neon. For another deployment, configure these server-side environment variables.
+
+| Variable | Purpose |
+| --- | --- |
+| `DATABASE_URL` | PostgreSQL connection string for accounts and results |
+| `BETTER_AUTH_SECRET` | A random application secret, generated with `openssl rand -hex 32` |
+| `BETTER_AUTH_URL` | Exact site origin, such as `http://localhost:5173` |
+| `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET` | Optional Google OAuth web application credentials |
+
+With those variables exported, run `npm run db:migrate` once against your database, then `npm run dev`. For Google, register `<BETTER_AUTH_URL>/api/auth/callback/google` as an authorized redirect URI. Keep all credentials server-side.
+
+Vercel serves the frontend, runs the account API, and deploys pushes to `main`. The API reads account ownership from the authenticated session when loading or saving results.
+
+Built with [Vite](https://vite.dev/), [Better Auth](https://better-auth.com/), and [MediaPipe Hand Landmarker](https://ai.google.dev/edge/mediapipe/solutions/vision/hand_landmarker/web_js). The interface uses self-hosted DM Sans and IBM Plex Mono.

@@ -2,6 +2,7 @@ import test from 'node:test'
 import assert from 'node:assert/strict'
 import {
   accept,
+  undo,
   createRun,
   defaults,
   drillKeys,
@@ -38,7 +39,7 @@ test('a rejected finger or character leaves the pinky target in place', () => {
 test('correcting a typo changes net speed and preserves attempt accuracy', () => {
   const run = createRun('apple')
   accept(run, 'x', false)
-  run.entered.pop()
+  undo(run)
   for (const char of 'apple') accept(run, char, false)
   assert.deepEqual(metrics(run, 2), {
     wpm: 30,
@@ -98,4 +99,37 @@ test('camera check accepts a distinct pinky at a calibrated target', () => {
   h[20] = project(0.79, 2.1)
   assert.equal(checkFingertip(matrix, [h], 'a'), '')
   assert.notEqual(checkFingertip(matrix, [h], 'p'), '')
+})
+
+test('continuous typing keeps extra letters with their word', () => {
+  const run = createRun('cat dog')
+  for (const char of 'catxy') accept(run, char)
+  assert.equal(run.entered.length, 3)
+  assert.equal(run.extras.get(3), 'xy')
+  undo(run)
+  assert.equal(run.extras.get(3), 'x')
+  for (const char of ' dog') accept(run, char)
+  assert.equal(run.entered.length, 7)
+  assert.equal(metrics(run, 12).correct, 7)
+  assert.equal(metrics(run, 12).errors, 2)
+})
+test('Space advances a partial word and Backspace reopens it in one step', () => {
+  const run = createRun('slow down')
+  accept(run, ' ')
+  assert.equal(run.attempts, 0)
+  for (const char of 'sl ') accept(run, char)
+  assert.deepEqual(run.entered, [true, true, null, null, true])
+  assert.equal(metrics(run, 12).errors, 2)
+  undo(run)
+  assert.deepEqual(run.entered, [true, true])
+  for (const char of 'ow down') accept(run, char)
+  assert.equal(metrics(run, 12).correct, 9)
+})
+test('pinky flow advances after a typo, and strict practice waits', () => {
+  const flow = createRun('az qa'),
+    strict = createRun('az qa')
+  accept(flow, 'r', false)
+  accept(strict, 'r', true)
+  assert.equal(flow.entered.length, 1)
+  assert.equal(strict.entered.length, 0)
 })

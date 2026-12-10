@@ -1,3 +1,13 @@
+import {
+  account,
+  refreshAccount,
+  onAccountChange,
+  paintAccountButton,
+  openAccount,
+  actOnAccount,
+  saveAccountResult,
+  accountHistory,
+} from './accounts.js'
 import '@fontsource-variable/dm-sans/wght.css'
 import '@fontsource/ibm-plex-mono/latin-400.css'
 import './style.css'
@@ -7,6 +17,7 @@ import {
   passage,
   createRun,
   accept,
+  undo,
   metrics,
 } from './practice.js'
 import { keyboardHTML, baseKey, finger } from './keyboard.js'
@@ -20,7 +31,6 @@ let run,
   tick,
   targets = [],
   keys = new Map(),
-  past = readSaved('history', []),
   audio
 let previousTarget,
   notice = '',
@@ -62,7 +72,7 @@ function shell() {
     <header class="top"><div class="top-inner">
       <a class="brand" href="/" aria-label="ShayanTypes home"><b>${logo}</b><span>shayan<strong>types</strong></span></a>
       <nav aria-label="Practice modes"><a href="/" data-page ${pinky ? '' : 'aria-current="page"'}>${icon('keyboard')}Typing test</a><a href="/pinky" data-page ${pinky ? 'aria-current="page"' : ''}>${icon('hand')}Pinky Lab</a></nav>
-      <div class="utilities"><button class="icon-button" id="sound"></button><i></i><button id="history" class="utility-btn" title="Practice history">${icon('history')}<span>History</span></button></div>
+      <div class="utilities"><button class="icon-button" id="sound"></button><i></i><button id="history" class="utility-btn" title="Practice history">${icon('history')}<span>History</span></button><button id="account-button" class="utility-btn account-button" aria-label="Sign in">Sign in</button></div>
     </div></header>
     <main>
       <div class="page-heading"><h1>${pinky ? 'Pinky Lab' : 'Typing test'}<em>.</em></h1>${pinky ? '<button id="camera-button" class="subtle">' + icon('camera') + '<span>Finger check</span></button>' : '<span class="locale">' + icon('globe') + 'English</span>'}</div>
@@ -83,6 +93,7 @@ function shell() {
       </section>
       <div class="bottom"><div><span class="layout-label">${icon('keyboard')}US QWERTY</span></div><span class="shortcut"><kbd>esc</kbd> restart</span></div>
     </main>
+    <dialog id="account-dialog" aria-labelledby="account-title"><div class="modal-head"><h2 id="account-title">Sign in</h2><button class="icon-button" data-close aria-label="Close account">${icon('close')}</button></div><div id="account-content"></div><p id="account-note" role="status"></p></dialog>
     <dialog id="history-dialog" aria-labelledby="history-title"><div class="modal-head"><h2 id="history-title">Practice history</h2><button class="icon-button" data-close aria-label="Close history">${icon('close')}</button></div><div id="history-content"></div></dialog>
     <dialog id="camera-dialog" aria-labelledby="camera-title"><div class="modal-head"><h2 id="camera-title">Finger check</h2><button data-close class="icon-button" aria-label="Close finger check">${icon('close')}</button></div>
       <p class="modal-copy" id="cam-copy"></p><div id="cam-frame" hidden><video id="video" muted playsinline></video><div id="markers"></div></div><div class="cam-status" id="cam-status" role="status"></div><div id="cam-actions"></div>
@@ -129,7 +140,13 @@ function controls() {
       '</select>' +
       icon('chevron') +
       '</label><i></i>' +
-      group('pinkyTime', times, (v) => v + 's')
+      group('pinkyTime', times, (v) => v + 's') +
+      '<i></i><button class="toggle" data-toggle="strict" aria-pressed="' +
+      Boolean(options.strict || matrix) +
+      (matrix
+        ? '" disabled title="Finger check requires the correct key and pinky">'
+        : '" title="Wait for the correct key before advancing">') +
+      'Strict keys</button>'
   } else {
     $('#controls').innerHTML =
       group(
@@ -181,6 +198,7 @@ function reset(focus = true) {
   $('.practice').classList.remove('running')
   $('#prompt').style.transform = ''
   renderPrompt()
+  $('.capture').value = '\u200b'
   for (const [key, el] of keys)
     el.classList.toggle('allowed', pinky && allowed().includes(key))
   progress()
@@ -202,9 +220,43 @@ function renderPrompt() {
     )
     .join('')
   targets = [...$('#prompt').querySelectorAll('.char')]
-  run.entered.forEach((ok, i) =>
-    targets[i].classList.add(ok ? 'correct' : 'wrong'),
+  paintRange(0, run.entered.length)
+  for (const idx of run.extras.keys()) paintExtras(idx)
+  $('#prompt').insertAdjacentHTML(
+    'beforeend',
+    '<i id="caret" aria-hidden="true"></i>',
   )
+}
+function paintRange(start, end) {
+  for (let i = start; i < end; i++) {
+    const state = run.entered[i]
+    targets[i].className =
+      'char' +
+      (run.prompt[i] === ' ' ? ' gap' : '') +
+      (state === undefined
+        ? ''
+        : state === null
+          ? ' skipped'
+          : state
+            ? ' correct'
+            : ' wrong')
+  }
+}
+function paintExtras(index) {
+  const word = targets[index]?.previousElementSibling
+  if (!word?.classList.contains('word')) return
+  let extra = word.querySelector('.extra')
+  const text = run.extras.get(index)
+  if (!text) {
+    extra?.remove()
+    return
+  }
+  if (!extra) {
+    extra = document.createElement('span')
+    extra.className = 'extra'
+    word.append(extra)
+  }
+  extra.textContent = text
 }
 function progress() {
   const idx = run.entered.length,
@@ -212,10 +264,17 @@ function progress() {
   $('#prompt .current')?.classList.remove('current')
   if (targets[idx]) {
     targets[idx].classList.add('current')
-    const line = targets[idx].offsetTop - targets[0].offsetTop
-    const height = parseFloat(getComputedStyle($('#prompt')).lineHeight)
-    const offset = Math.max(0, Math.round(line / height) - 1) * height
-    $('#prompt').style.transform = 'translateY(-' + offset + 'px)'
+    const prompt = $('#prompt')
+    const rect = targets[idx].getBoundingClientRect()
+    const bounds = prompt.getBoundingClientRect()
+    const rowHeight = parseFloat(getComputedStyle(prompt).lineHeight)
+    const top = rect.top - bounds.top
+    const offset = Math.max(0, Math.floor(top / rowHeight) - 1) * rowHeight
+    const caret = $('#caret')
+    caret.style.height = rect.height + 'px'
+    caret.style.transform =
+      'translate3d(' + (rect.left - bounds.left - 1) + 'px,' + top + 'px,0)'
+    prompt.style.transform = 'translateY(-' + offset + 'px)'
   }
   const key = baseKey(ch)
   if (previousTarget !== key || previousTarget === undefined) {
@@ -284,9 +343,11 @@ function inputChar(ch) {
     return
   }
   if (run.started === null) {
+    if (ch === ' ' && !(pinky && (options.strict || matrix))) return
     run.started = now
     tick = setInterval(clock, 150)
     $('.practice').classList.add('running')
+    clock()
   }
   const idx = run.entered.length,
     expected = run.prompt[idx]
@@ -298,7 +359,9 @@ function inputChar(ch) {
       cameraIssue = 'Camera unavailable · check setup'
     }
   }
-  const ok = accept(run, ch, pinky, cameraIssue)
+  const strict = pinky && (options.strict || Boolean(matrix))
+  const ok = accept(run, ch, strict, cameraIssue)
+  if (ok === undefined) return
   const cap = keys.get(baseKey(ch))
   if (cap && cap.animate)
     cap.animate(
@@ -313,7 +376,7 @@ function inputChar(ch) {
       { duration: 180 },
     )
   clickSound(ok)
-  if (pinky && !ok) {
+  if (strict && !ok) {
     feedback(
       cameraIssue ||
         (ch !== ' ' && !allowed().includes(ch)
@@ -328,8 +391,8 @@ function inputChar(ch) {
     return
   }
   notice = ''
-  targets[idx].classList.remove('current')
-  targets[idx].classList.add(ok ? 'correct' : 'wrong')
+  paintRange(idx, run.entered.length)
+  if (run.entered.length === idx) paintExtras(idx)
   if (timed() && run.prompt.length - run.entered.length < 60) {
     run.prompt += ' ' + passage(options, pinky, 60)
     renderPrompt()
@@ -339,18 +402,24 @@ function inputChar(ch) {
     return
   }
   progress()
-  clock()
 }
 const displayKey = (ch) => (ch === ' ' ? 'Space' : ch.toUpperCase())
-function backspace() {
-  if (run.finished || !run.entered.length) return
+function backspace(word = false) {
+  if (run.finished || !run.edits.length) return
   if (timed() && elapsed() >= duration()) {
     finish(duration())
     return
   }
-  run.entered.pop()
-  targets[run.entered.length].className =
-    'char' + (run.prompt[run.entered.length] === ' ' ? ' gap' : '')
+  const end = run.entered.length
+  do {
+    const edit = undo(run)
+    if (edit.extra) paintExtras(edit.start)
+  } while (
+    word &&
+    run.edits.length &&
+    run.prompt[run.entered.length - 1] !== ' '
+  )
+  paintRange(run.entered.length, end)
   notice = ''
   progress()
   clock()
@@ -360,6 +429,7 @@ function finish(seconds) {
   clearInterval(tick)
   run.finished = true
   const result = {
+    id: crypto.randomUUID(),
     ...metrics(run, seconds),
     seconds: Math.round(seconds * 10) / 10,
     at: Date.now(),
@@ -376,8 +446,10 @@ function finish(seconds) {
         ? duration() + 's'
         : options.words + ' words',
   }
-  past = [result, ...(Array.isArray(past) ? past : [])].slice(0, 100)
-  save('history', past)
+  if (account.user) saveAccountResult(account.user.id, result)
+  else {
+    save('history', [result, ...readSaved('history', [])].slice(0, 100))
+  }
   $('.practice').hidden = true
   $('#results').hidden = false
   $('#key-hint').textContent = ''
@@ -458,16 +530,37 @@ function clickSound(ok) {
     /* Audio support is optional. */
   }
 }
-function openHistory() {
+let historyRevision = 0
+async function renderHistory() {
+  const ticket = ++historyRevision
+  const owner = account.user?.id
+  let rows = readSaved('history', [])
+  let status = 'On this device'
+  if (owner) {
+    $('#history-content').textContent = 'Loading history…'
+    const remote = await accountHistory(owner)
+    if (
+      ticket !== historyRevision ||
+      account.user?.id !== owner ||
+      !$('#history-dialog').open
+    )
+      return
+    rows = remote.rows
+    status = remote.offline
+      ? 'Cloud history is unavailable.'
+      : remote.pending
+        ? 'Some results are waiting to sync.'
+        : 'Saved to your account'
+  }
   const dates = new Intl.DateTimeFormat(undefined, {
     month: 'short',
     day: 'numeric',
     hour: 'numeric',
     minute: '2-digit',
   })
-  $('#history-content').innerHTML = past.length
+  $('#history-content').innerHTML = rows.length
     ? '<div class="history-list">' +
-      past
+      rows
         .map(
           (r) =>
             '<div class="history-row"><div><strong>' +
@@ -487,7 +580,14 @@ function openHistory() {
     : '<div class="empty">' +
       icon('history') +
       '<p>No completed tests yet.</p></div>'
+  $('#history-content').insertAdjacentHTML(
+    'afterbegin',
+    '<p class="history-scope">' + status + '</p>',
+  )
+}
+function openHistory() {
   $('#history-dialog').showModal()
+  void renderHistory()
 }
 function bind() {
   $('#sound').onclick = () => {
@@ -497,6 +597,13 @@ function bind() {
     focusInput()
   }
   $('#history').onclick = openHistory
+  paintAccountButton()
+  $('#account-button').onclick = openAccount
+  $('#account-dialog').addEventListener('close', () => focusInput())
+  $('#account-content').onclick = (e) => {
+    const action = e.target.closest('[data-auth]')?.dataset.auth
+    if (action) void actOnAccount(action)
+  }
   $('#guide-toggle').onclick = () => {
     setting('guide', !options.guide)
     guideUI()
@@ -511,6 +618,11 @@ function bind() {
   $('#type-area').onclick = () => focusInput(true)
   const input = $('.capture')
   input.onkeydown = (e) => {
+    if (e.key === 'Backspace' && !e.isComposing && (e.ctrlKey || e.altKey)) {
+      e.preventDefault()
+      backspace(true)
+      return
+    }
     if (e.ctrlKey || e.metaKey || e.altKey || e.isComposing) return
     if (e.key === 'Backspace') {
       e.preventDefault()
@@ -522,25 +634,39 @@ function bind() {
       if (!e.repeat) inputChar(e.key)
     }
   }
+  const clearCapture = () => {
+    input.value = '\u200b'
+  }
+  const typeText = (text) => {
+    for (const char of text || '') if (!/[\r\n\t]/.test(char)) inputChar(char)
+  }
   input.onbeforeinput = (e) => {
-    if (e.isComposing) return
-    if (e.inputType === 'deleteContentBackward') {
-      e.preventDefault()
-      backspace()
-    } else if (e.inputType === 'insertText' && e.data?.length === 1) {
-      e.preventDefault()
-      inputChar(e.data)
-    } else if (e.inputType.includes('Paste') || e.inputType.includes('Drop'))
-      e.preventDefault()
+    if (e.isComposing || e.inputType === 'insertCompositionText') return
+    if (!e.cancelable) return
+    e.preventDefault()
+    if (
+      e.inputType === 'deleteContentBackward' ||
+      e.inputType === 'deleteWordBackward'
+    )
+      backspace(e.inputType === 'deleteWordBackward')
+    if (e.inputType === 'insertText' || e.inputType === 'insertReplacementText')
+      typeText(e.data)
+    clearCapture()
+  }
+  input.oncompositionend = (e) => {
+    typeText(e.data)
+    clearCapture()
   }
   input.oninput = (e) => {
-    if (
-      !e.isComposing &&
-      e.inputType === 'insertText' &&
-      input.value.length === 1
+    if (e.isComposing) return
+    if (e.inputType === 'insertText' || e.inputType === 'insertReplacementText')
+      typeText(e.data ?? input.value.replace('\u200b', ''))
+    else if (
+      e.inputType === 'deleteContentBackward' ||
+      e.inputType === 'deleteWordBackward'
     )
-      inputChar(input.value)
-    input.value = ''
+      backspace(e.inputType === 'deleteWordBackward')
+    clearCapture()
   }
   input.onpaste = input.ondrop = (e) => e.preventDefault()
 }
@@ -630,6 +756,7 @@ function cameraButton() {
       ? 'Finger check on'
       : 'Finger check'
     button.classList.toggle('on', Boolean(matrix))
+    controls()
   }
 }
 function stopCamera() {
@@ -759,6 +886,19 @@ async function startCamera() {
   }
 }
 shell()
+onAccountChange(() => {
+  if ($('#history-dialog').open) void renderHistory()
+})
+void refreshAccount()
+if (new URLSearchParams(location.search).get('signin') === 'failed') {
+  const url = new URL(location.href)
+  url.searchParams.delete('signin')
+  history.replaceState(null, '', url)
+  void openAccount().then(() => {
+    $('#account-note').textContent =
+      'Google sign-in did not finish. Please try again.'
+  })
+}
 document.fonts.ready.then(() => {
   if (!run.finished) progress()
 })
