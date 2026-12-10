@@ -29,6 +29,14 @@ const $ = (q) => document.querySelector(q)
 const reduceMotion = matchMedia('(prefers-reduced-motion: reduce)')
 const options = { ...defaults, ...readSaved('settings', {}) }
 let pinky = location.pathname.replace(/\/$/, '') === '/pinky'
+const guideShown = () =>
+  (pinky ? options.pinkyGuide : options.testGuide) ?? options.guide ?? pinky
+let typingFocus = false
+function setTypingFocus(active) {
+  if (typingFocus === active) return
+  typingFocus = active
+  $('#app').classList.toggle('typing-focus', active)
+}
 let run,
   tick,
   passageView,
@@ -41,6 +49,7 @@ let previousTarget,
   cameraAbort = null,
   matrix = null,
   points = []
+let statsSecond = -1
 let cameraSetup = false
 const allowed = () => drillKeys(options.hand, options.drill)
 const duration = () => (pinky ? options.pinkyTime : options.time)
@@ -203,12 +212,15 @@ function focusInput(force = false) {
     $('.capture').focus({ preventScroll: true })
 }
 function reset(focus = true) {
+  setTypingFocus(false)
   clearInterval(tick)
   refillFor = null
   notice = ''
   keys.get(previousTarget)?.classList.remove('next')
   previousTarget = undefined
   run = createRun(passage(options, pinky, timed() ? 100 : options.words))
+  statsSecond = -1
+  $('#key-hint').hidden = !guideShown()
   $('.practice').hidden = false
   $('#results').hidden = true
   $('.practice').classList.remove('running')
@@ -223,11 +235,11 @@ function reset(focus = true) {
   if (focus) focusInput()
 }
 function showNextKey(ch) {
+  if (!guideShown()) return
   const key = baseKey(ch)
   if (previousTarget !== key || previousTarget === undefined) {
     keys.get(previousTarget)?.classList.remove('next')
     keys.get(key)?.classList.add('next')
-    $('#key-hint').hidden = false
     $('#next-letter').textContent = ch === ' ' ? 'Space' : ch.toUpperCase()
     $('#next-finger').textContent = finger(ch)
     previousTarget = key
@@ -259,14 +271,18 @@ function clock() {
     finish(duration())
     return
   }
-  const live = run.started !== null,
-    stats = metrics(run, seconds)
+  const live = run.started !== null
   setText(
     '#counter b',
     timed() ? Math.ceil(duration() - seconds) : run.completedWords,
   )
-  setText('#speed', live && seconds >= 1 ? stats.wpm : '—')
-  setText('#accuracy', live ? stats.accuracy + '%' : '—')
+  const second = Math.floor(seconds)
+  if (!live || second !== statsSecond) {
+    const stats = metrics(run, seconds)
+    setText('#speed', live && seconds >= 1 ? stats.wpm : '—')
+    setText('#accuracy', live ? stats.accuracy + '%' : '—')
+    if (live) statsSecond = second
+  }
   if (notice && performance.now() >= noticeUntil) notice = ''
   if (live) {
     $('#hint').classList.toggle('feedback', Boolean(notice))
@@ -319,14 +335,15 @@ function inputChar(ch) {
     finish(duration())
     return
   }
-  if (run.started === null) {
+  const starting = run.started === null
+  if (starting) {
     if (ch === ' ' && !(pinky && (options.strict || matrix))) return
     run.started = now
     tick = setInterval(clock, 150)
     $('.practice').classList.add('running')
     setText('#state span', 'Typing')
-    clock()
   }
+  setTypingFocus(true)
   const idx = run.entered.length,
     expected = run.prompt[idx]
   let cameraIssue = ''
@@ -340,8 +357,9 @@ function inputChar(ch) {
   const strict = pinky && (options.strict || Boolean(matrix))
   const ok = accept(run, ch, strict, cameraIssue)
   if (ok === undefined) return
+  if (starting) clock()
   const cap = keys.get(baseKey(ch))
-  if (cap && options.guide && !reduceMotion.matches && cap.animate)
+  if (cap && guideShown() && !reduceMotion.matches && cap.animate)
     cap.animate(
       [
         {
@@ -385,6 +403,7 @@ function backspace(word = false) {
     return
   }
   const end = run.entered.length
+  setTypingFocus(true)
   do {
     const edit = undo(run)
     if (edit.extra) passageView.paintExtras(run, edit.start)
@@ -400,6 +419,7 @@ function backspace(word = false) {
 }
 function finish(seconds) {
   if (run.finished) return
+  setTypingFocus(false)
   clearInterval(tick)
   refillFor = null
   run.finished = true
@@ -474,9 +494,12 @@ function finish(seconds) {
     ' percent accuracy.'
 }
 function guideUI() {
-  $('#desk').hidden = !options.guide
-  $('#guide-toggle').setAttribute('aria-expanded', String(options.guide))
+  const shown = guideShown()
+  $('#desk').hidden = !shown
+  $('#key-hint').hidden = !shown || Boolean(run?.finished)
+  $('#guide-toggle').setAttribute('aria-expanded', String(shown))
   $('#guide-toggle').setAttribute('aria-controls', 'desk')
+  if (shown && passageView.current) showNextKey(passageView.current.textContent)
 }
 function soundUI() {
   $('#sound').innerHTML = icon(options.sound ? 'sound' : 'mute')
@@ -581,7 +604,7 @@ function bind() {
     if (action) void actOnAccount(action)
   }
   $('#guide-toggle').onclick = () => {
-    setting('guide', !options.guide)
+    setting(pinky ? 'pinkyGuide' : 'testGuide', !guideShown())
     guideUI()
     focusInput()
   }
@@ -593,6 +616,7 @@ function bind() {
   $('#history-dialog').addEventListener('close', () => focusInput())
   $('#type-area').onclick = () => focusInput(true)
   const input = $('.capture')
+  input.onblur = () => setTypingFocus(false)
   input.onkeydown = (e) => {
     if (e.isComposing || e.keyCode === 229) return
     if (e.key === 'Backspace' && (e.ctrlKey || e.altKey)) {
@@ -664,6 +688,12 @@ function bind() {
   }
   input.onpaste = input.ondrop = (e) => e.preventDefault()
 }
+document.addEventListener('pointermove', () => setTypingFocus(false), {
+  passive: true,
+})
+document.addEventListener('pointerdown', () => setTypingFocus(false), {
+  passive: true,
+})
 document.addEventListener('click', (e) => {
   const link = e.target.closest('[data-page]')
   if (link && !e.metaKey && !e.ctrlKey && !e.shiftKey && !e.altKey) {

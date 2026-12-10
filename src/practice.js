@@ -14,7 +14,6 @@ export const defaults = {
   numbers: false,
   punctuation: false,
   sound: false,
-  guide: true,
 }
 
 const sets = {

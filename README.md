@@ -16,6 +16,8 @@ A minimal typing trainer for US QWERTY keyboards, with a dedicated practice spac
 
 Start typing to begin. In continuous practice, typos stay visible, extra letters stay with their word, and **Space** takes you to the next word. **Backspace** lets you fix a letter or reopen a word you just left. **Esc** starts a fresh test.
 
+The on-screen **Key guide** starts open in Pinky Lab. You can show or hide it independently in each mode. On desktop, move the pointer to bring the controls back to full brightness during a run.
+
 Results show WPM, accuracy, and your most-missed keys. Five correct characters count as one word. Errors you correct and letters you skip still count toward accuracy.
 
 ## Save your progress

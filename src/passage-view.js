@@ -1,21 +1,17 @@
 import { escapeHtml } from './ui.js'
 
-// Keep scoring and text feedback synchronous. Only measure and position the
-// caret once per browser frame, even if several input events arrive together.
+// Measure a short stretch ahead. Ordinary keystrokes can then send the new
+// transform straight to the compositor without waiting for another layout.
 export function createPassageView(prompt, showNextKey) {
   const caret = document.createElement('i')
   caret.id = 'caret'
   caret.setAttribute('aria-hidden', 'true')
   const targets = []
-  let current,
-    measuredWord,
-    lineHeight,
-    previousRow,
-    previousX,
-    scrollOffset,
-    lastMove
-  let positions = new Map()
+  const positions = []
+  let index = -1
+  let lineHeight, previousRow, previousX, scrollOffset, lastMove
   let frame = 0
+  let snapThisFrame = false
 
   function append(text) {
     if (targets.length) {
@@ -24,7 +20,6 @@ export function createPassageView(prompt, showNextKey) {
       gap.textContent = ' '
       targets.at(-1).parentNode.append(gap)
       targets.push(gap)
-      measuredWord = null
     }
     const template = document.createElement('template')
     const words = text.split(' ')
@@ -42,85 +37,94 @@ export function createPassageView(prompt, showNextKey) {
     prompt.append(template.content)
   }
 
-  function position() {
-    frame = 0
-    if (!current) return
-    if (current.parentNode !== measuredWord) {
-      measuredWord = current.parentNode
-      const bounds = prompt.getBoundingClientRect()
-      lineHeight ??= parseFloat(getComputedStyle(prompt).lineHeight)
-      positions = new Map()
-      for (const child of measuredWord.children) {
-        if (!child.classList.contains('char')) continue
-        const rect = child.getBoundingClientRect()
-        const row = Math.max(
+  function measureAhead() {
+    const bounds = prompt.getBoundingClientRect()
+    lineHeight ??= parseFloat(getComputedStyle(prompt).lineHeight)
+    const end = Math.min(targets.length, index + 64)
+    for (let i = Math.max(0, index - 12); i < end; i++) {
+      if (positions[i]) continue
+      const rect = targets[i].getBoundingClientRect()
+      positions[i] = {
+        x: rect.left - bounds.left - 1,
+        row: Math.max(
           0,
           Math.floor((rect.top + rect.height / 2 - bounds.top) / lineHeight),
-        )
-        positions.set(child, { x: rect.left - bounds.left - 1, row })
+        ),
       }
     }
-    const { x, row } = positions.get(current)
-    const y = row * lineHeight
+  }
+
+  function position() {
+    const { x, row } = positions[index]
+    if (previousRow === row && previousX === x) return
     const now = performance.now()
-    // The return to the left margin is instantaneous. The text and caret then
-    // travel upward together on one compositor layer as the next line arrives.
     const adjacent =
       previousRow === row && Math.abs(x - previousX) < lineHeight * 2
-    const duration = adjacent
-      ? Math.min(72, Math.max(26, (now - lastMove) * 0.8))
-      : 0
-    if (previousRow !== row || previousX !== x) {
-      caret.style.transitionDuration = duration + 'ms'
-      caret.style.transform = 'translate3d(' + x + 'px,' + y + 'px,0)'
-      previousRow = row
-      previousX = x
-      lastMove = now
-    }
+    // A mobile keyboard may commit several characters across a wrap at once.
+    // Keep that whole update at the left margin instead of animating across the row.
+    if (!adjacent) snapThisFrame = true
+    const duration = snapThisFrame
+      ? 0
+      : Math.min(108, Math.max(58, now - lastMove + 18))
+    caret.style.transitionDuration = duration + 'ms'
+    caret.style.transform =
+      'translate3d(' + x + 'px,' + row * lineHeight + 'px,0)'
+    previousRow = row
+    previousX = x
+    lastMove = now
     const offset = Math.max(0, row - 1) * lineHeight
     if (offset !== scrollOffset) {
       prompt.style.transform = 'translate3d(0,' + -offset + 'px,0)'
       scrollOffset = offset
     }
-    showNextKey(current.textContent)
   }
 
-  function queuePosition() {
-    if (!frame && current) frame = requestAnimationFrame(position)
+  function prepareFrame() {
+    frame = 0
+    if (index < 0) return
+    const ahead = Math.min(index + 12, targets.length - 1)
+    if (!positions[index] || !positions[ahead]) measureAhead()
+    position()
+    showNextKey(targets[index].textContent)
+    snapThisFrame = false
+  }
+  function queueFrame() {
+    if (!frame && index >= 0) frame = requestAnimationFrame(prepareFrame)
   }
   function invalidate() {
-    measuredWord = null
+    positions.length = 0
     lineHeight = undefined
     previousRow = undefined
-    queuePosition()
+    queueFrame()
   }
-  function move(index) {
-    const next = targets[index]
-    if (next !== current) {
-      if (next?.parentNode !== current?.parentNode) {
-        current?.parentNode.classList.remove('active-word')
-        next?.parentNode.classList.add('active-word')
+  function move(next) {
+    if (next !== index) {
+      const before = targets[index]
+      const after = targets[next]
+      if (before?.parentNode !== after.parentNode) {
+        before?.parentNode.classList.remove('active-word')
+        after.parentNode.classList.add('active-word')
       }
-      current?.classList.remove('current')
-      current = next
+      before?.classList.remove('current')
+      after.classList.add('current')
+      index = next
     }
-    current?.classList.add('current')
-    queuePosition()
+    if (positions[index]) position()
+    queueFrame()
   }
   function reset(text) {
     cancelAnimationFrame(frame)
     frame = 0
-    targets.length = 0
-    current = undefined
-    measuredWord = null
-    previousRow = undefined
+    index = -1
+    targets.length = positions.length = 0
+    previousRow = lineHeight = undefined
     scrollOffset = 0
     prompt.style.transform = ''
     prompt.replaceChildren(caret)
     append(text)
     move(0)
     cancelAnimationFrame(frame)
-    position()
+    prepareFrame()
   }
   function paintRange(run, start, end) {
     for (let i = start; i < end; i++) {
@@ -144,7 +148,8 @@ export function createPassageView(prompt, showNextKey) {
       }
       extra.textContent = text
     } else extra?.remove()
-    measuredWord = null
+    // Extra letters can rewrap this word and change the rows of later words.
+    positions.length = 0
   }
   return {
     reset,
@@ -154,12 +159,12 @@ export function createPassageView(prompt, showNextKey) {
     paintRange,
     paintExtras,
     get current() {
-      return current
+      return targets[index]
     },
     stop() {
       cancelAnimationFrame(frame)
       frame = 0
-      current = null
+      index = -1
     },
   }
 }
