@@ -1,4 +1,5 @@
 const paths = {
+  check: '<path d="m5 12 4 4L19 6"/>',
   user: '<circle cx="12" cy="8" r="3.4"/><path d="M5 20v-2a7 7 0 0 1 14 0v2"/>',
   key: '<circle cx="8" cy="12" r="4"/><path d="M12 12h9m-3 0v3m-3-3v2"/>',
   keyboard:

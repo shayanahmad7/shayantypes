@@ -1,8 +1,9 @@
+import { pinkyGroupSize } from './practice.js'
 import { escapeHtml } from './ui.js'
 
 // Measure a short stretch ahead. Ordinary keystrokes can then send the new
 // transform straight to the compositor without waiting for another layout.
-export function createPassageView(prompt, showNextKey) {
+export function createPassageView(prompt, showNextKey, pinky) {
   const caret = document.createElement('i')
   caret.id = 'caret'
   caret.setAttribute('aria-hidden', 'true')
@@ -14,7 +15,7 @@ export function createPassageView(prompt, showNextKey) {
   let snapThisFrame = false
 
   function append(text) {
-    if (targets.length) {
+    if (!pinky && targets.length) {
       const gap = document.createElement('span')
       gap.className = 'char gap'
       gap.textContent = ' '
@@ -22,14 +23,20 @@ export function createPassageView(prompt, showNextKey) {
       targets.push(gap)
     }
     const template = document.createElement('template')
-    const words = text.split(' ')
+    const words = []
+    if (pinky) {
+      for (let i = 0; i < text.length; i += pinkyGroupSize)
+        words.push(text.slice(i, i + pinkyGroupSize))
+    } else words.push(...text.split(' '))
     template.innerHTML = words
       .map((word, index) => {
         const letters = [...word]
           .map((char) => '<span class="char">' + escapeHtml(char) + '</span>')
           .join('')
         const gap =
-          index + 1 < words.length ? '<span class="char gap"> </span>' : ''
+          !pinky && index + 1 < words.length
+            ? '<span class="char gap"> </span>'
+            : ''
         return '<span class="word">' + letters + gap + '</span>'
       })
       .join('')

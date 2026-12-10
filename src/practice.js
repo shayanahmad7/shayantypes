@@ -25,34 +25,34 @@ export function drillKeys(hand, drill) {
   const set = sets[drill]
   return hand === 'both' ? set.left + set.right : set[hand]
 }
+export const pinkyGroupSize = 4
 export function passage(options, pinky, count) {
+  if (pinky) {
+    const keys = drillKeys(options.hand, options.drill)
+    return Array.from({ length: count * pinkyGroupSize }, () =>
+      choose(keys),
+    ).join('')
+  }
   const output = []
-  const keys = drillKeys(options.hand, options.drill)
   for (let i = 0; i < count; i++) {
     let word
-    if (pinky) {
-      word = Array.from({ length: choose([2, 3, 3, 4]) }, () =>
-        choose(keys),
-      ).join('')
-    } else {
-      do {
-        word = choose(wordBank)
-      } while (word === output.at(-1))
-      if (options.numbers && i % 7 === 3)
-        word = String(
-          choose([12, 24, 36, 48, 60, 72, 90, 120]) +
-            Math.floor(Math.random() * 9),
-        )
-      if (options.punctuation && i % 5 === 2)
-        word += choose([',', '.', '?', '!'])
-    }
+    do {
+      word = choose(wordBank)
+    } while (word === output.at(-1))
+    if (options.numbers && i % 7 === 3)
+      word = String(
+        choose([12, 24, 36, 48, 60, 72, 90, 120]) +
+          Math.floor(Math.random() * 9),
+      )
+    if (options.punctuation && i % 5 === 2) word += choose([',', '.', '?', '!'])
     output.push(word)
   }
   return output.join(' ')
 }
-export function createRun(prompt) {
+export function createRun(prompt, pinky = false) {
   return {
     prompt,
+    pinky,
     entered: [],
     correct: 0,
     completedWords: 0,
@@ -68,7 +68,7 @@ export function createRun(prompt) {
 export function accept(run, char, strict = false, cameraIssue = '') {
   const start = run.entered.length
   const expected = run.prompt[start]
-  if (!expected || run.finished) return
+  if (!expected || run.finished || (run.pinky && char === ' ')) return
   const wordStart = start === 0 || run.prompt[start - 1] === ' '
   if (!strict && char === ' ' && wordStart) return
 

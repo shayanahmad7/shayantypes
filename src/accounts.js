@@ -44,9 +44,9 @@ window.addEventListener('online', () =>
 export function paintAccountButton() {
   const button = $('#account-button')
   if (!button) return
-  button.innerHTML =
-    icon('user') + '<span>' + (account.user ? 'Account' : 'Sign in') + '</span>'
-  button.setAttribute('aria-label', account.user ? 'Your account' : 'Sign in')
+  const label = account.user ? 'Account' : 'Sign in to save results'
+  button.innerHTML = icon('user') + '<span>' + label + '</span>'
+  button.setAttribute('aria-label', account.user ? 'Your account' : label)
 }
 function drawAccount() {
   const content = $('#account-content')

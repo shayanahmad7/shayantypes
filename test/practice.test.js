@@ -8,17 +8,16 @@ import {
   drillKeys,
   metrics,
   passage,
+  pinkyGroupSize,
 } from '../src/practice.js'
 import { calibrate, checkFingertip } from '../src/finger-check.js'
 
-test('every pinky drill contains only its assigned characters and spaces', () => {
+test('every pinky drill contains only its assigned pinky keys', () => {
   for (const hand of ['left', 'right', 'both']) {
     for (const drill of ['home', 'reach', 'full']) {
       const text = passage({ ...defaults, hand, drill }, true, 100)
-      assert.equal(text.split(' ').length, 100)
-      assert.ok(
-        [...text].every((c) => c === ' ' || drillKeys(hand, drill).includes(c)),
-      )
+      assert.equal(text.length, 100 * pinkyGroupSize)
+      assert.ok([...text].every((c) => drillKeys(hand, drill).includes(c)))
     }
   }
 })
@@ -126,8 +125,8 @@ test('Space advances a partial word and Backspace reopens it in one step', () =>
   assert.equal(metrics(run, 12).correct, 9)
 })
 test('pinky flow advances after a typo, and strict practice waits', () => {
-  const flow = createRun('az qa'),
-    strict = createRun('az qa')
+  const flow = createRun('azqa', true),
+    strict = createRun('azqa', true)
   accept(flow, 'r', false)
   accept(strict, 'r', true)
   assert.equal(flow.entered.length, 1)
@@ -159,4 +158,17 @@ test('live counters follow word edits, extras and corrections', () => {
   check(4, 0)
   for (const char of ' steady pace') accept(run, char)
   check(16, 2)
+})
+
+test('Space is ignored throughout a pinky drill in either scoring mode', () => {
+  for (const strict of [false, true]) {
+    const run = createRun('azqa', true)
+    for (const key of ' a zq a ') accept(run, key, strict)
+    assert.equal(run.attempts, 4)
+    assert.equal(run.correct, 4)
+    assert.equal(run.edits.length, 4)
+    assert.equal(run.completedWords, 0)
+    undo(run)
+    assert.equal(run.entered.length, 3)
+  }
 })

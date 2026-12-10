@@ -1,3 +1,4 @@
+import { bindThemes, themePickerHTML } from './themes.js'
 import { createPassageView } from './passage-view.js'
 import {
   account,
@@ -15,6 +16,7 @@ import './style.css'
 import {
   defaults,
   drillKeys,
+  pinkyGroupSize,
   passage,
   createRun,
   accept,
@@ -83,10 +85,10 @@ function shell() {
     <header class="top"><div class="top-inner">
       <a class="brand" href="/" aria-label="ShayanTypes home"><b>${logo}</b><span>shayan<strong>types</strong></span></a>
       <nav aria-label="Practice modes"><a href="/" data-page ${pinky ? '' : 'aria-current="page"'}>${icon('keyboard')}Typing test</a><a href="/pinky" data-page ${pinky ? 'aria-current="page"' : ''}>${icon('hand')}Pinky Lab</a></nav>
-      <div class="utilities"><button class="icon-button" id="sound"></button><i></i><button id="history" class="utility-btn" aria-label="History" title="Practice history">${icon('history')}<span>History</span></button><button id="account-button" class="utility-btn account-button" aria-label="Sign in">Sign in</button></div>
+      <div class="utilities"><div class="utility-tools"><button class="icon-button" id="sound"></button><i></i><button id="history" class="utility-btn" aria-label="History" title="Practice history">${icon('history')}<span>History</span></button></div><button id="account-button" class="utility-btn account-button"></button></div>
     </div></header>
     <main>
-      <div class="page-heading"><h1>${pinky ? 'Pinky Lab' : 'Typing test'}<em>.</em></h1>${pinky ? '<button id="camera-button" class="subtle">' + icon('camera') + '<span>Finger check</span></button>' : '<span class="locale">' + icon('globe') + 'English</span>'}</div>
+      <div class="page-heading"><h1>${pinky ? 'Pinky Lab' : 'Typing test'}<em>.</em></h1><div class="heading-tools"><button id="theme-button" class="subtle" aria-haspopup="dialog"><i aria-hidden="true"></i>Theme</button>${pinky ? '<button id="camera-button" class="subtle">' + icon('camera') + '<span>Finger check</span></button>' : '<span class="locale">' + icon('globe') + 'English</span>'}</div></div>
       <div id="controls" class="controls"></div>
       <section class="practice" aria-label="Typing workspace">
         <div class="session-head"><div class="metrics">
@@ -94,7 +96,7 @@ function shell() {
           <div>${icon('activity')}<b id="speed">—</b><span>wpm</span></div>
           <div>${icon('target')}<b id="accuracy">—</b><span>acc</span></div>
         </div><div class="state" id="state"></div></div>
-        <div class="type-area" id="type-area"><textarea class="capture" aria-label="Typing practice input" aria-describedby="read-prompt" autocomplete="off" autocapitalize="none" autocorrect="off" spellcheck="false" rows="1"></textarea><span class="sr" id="read-prompt"></span><div class="viewport" aria-hidden="true"><div id="prompt"></div></div></div>
+        <div class="type-area" id="type-area"><textarea class="capture" aria-label="Typing practice input" aria-describedby="read-prompt" autocomplete="off" autocapitalize="none" autocorrect="off" spellcheck="false" rows="1"></textarea><span class="sr" id="read-prompt"></span><div class="viewport" aria-hidden="true"><div id="prompt" class="${pinky ? 'pinky-stream' : ''}"></div></div></div>
         <div class="practice-foot"><span id="hint"></span><button class="subtle" data-action="restart" title="Restart (Esc)">${icon('reset')}Restart</button></div>
       </section>
       <section id="results" class="results" aria-label="Test results" hidden></section>
@@ -104,13 +106,14 @@ function shell() {
       </section>
       <div class="bottom"><div><span class="layout-label">${icon('keyboard')}US QWERTY</span></div><span class="shortcut"><kbd>esc</kbd> restart</span></div>
     </main>
+    <dialog id="theme-dialog" aria-labelledby="theme-title"><div class="modal-head"><h2 id="theme-title">Color theme</h2><button class="icon-button" data-close aria-label="Close themes">${icon('close')}</button></div>${themePickerHTML()}</dialog>
     <dialog id="account-dialog" aria-labelledby="account-title"><div class="modal-head"><h2 id="account-title">Sign in</h2><button class="icon-button" data-close aria-label="Close account">${icon('close')}</button></div><div id="account-content"></div><p id="account-note" role="status"></p></dialog>
     <dialog id="history-dialog" aria-labelledby="history-title"><div class="modal-head"><h2 id="history-title">Practice history</h2><button class="icon-button" data-close aria-label="Close history">${icon('close')}</button></div><div id="history-content"></div></dialog>
     <dialog id="camera-dialog" aria-labelledby="camera-title"><div class="modal-head"><h2 id="camera-title">Finger check</h2><button data-close class="icon-button" aria-label="Close finger check">${icon('close')}</button></div>
       <p class="modal-copy" id="cam-copy"></p><div id="cam-frame" hidden><video id="video" muted playsinline></video><div id="markers"></div></div><div class="cam-status" id="cam-status" role="status"></div><div id="cam-actions"></div>
     </dialog><div id="video-dock"></div><div class="sr" role="status" id="announcement"></div>`
   passageView?.stop()
-  passageView = createPassageView($('#prompt'), showNextKey)
+  passageView = createPassageView($('#prompt'), showNextKey, pinky)
   keys = new Map(
     [...document.querySelectorAll('.key[data-key]')].map((el) => [
       el.dataset.key,
@@ -198,7 +201,15 @@ function controls() {
 }
 function currentWord() {
   const chars = []
-  for (let i = run.edits.length - 1; i >= 0 && run.edits[i].char !== ' '; i--)
+  // A visual group bounds native word replacement and word deletion on mobile.
+  const start = pinky
+    ? run.edits.length - (run.edits.length % pinkyGroupSize)
+    : 0
+  for (
+    let i = run.edits.length - 1;
+    i >= start && run.edits[i].char !== ' ';
+    i--
+  )
     chars.push(run.edits[i].char)
   return chars.reverse().join('')
 }
@@ -218,7 +229,7 @@ function reset(focus = true) {
   notice = ''
   keys.get(previousTarget)?.classList.remove('next')
   previousTarget = undefined
-  run = createRun(passage(options, pinky, timed() ? 100 : options.words))
+  run = createRun(passage(options, pinky, timed() ? 100 : options.words), pinky)
   statsSecond = -1
   $('#key-hint').hidden = !guideShown()
   $('.practice').hidden = false
@@ -248,6 +259,12 @@ function showNextKey(ch) {
 function elapsed(now = performance.now()) {
   return run.started === null ? 0 : (now - run.started) / 1000
 }
+function pinkyHint() {
+  if (matrix) return 'Finger check on'
+  return options.hand === 'both'
+    ? 'Use your pinkies'
+    : 'Use your ' + options.hand + ' pinky'
+}
 function prepareClock() {
   $('#counter').innerHTML =
     icon(timed() ? 'timer' : 'words') + '<b></b><span></span>'
@@ -255,9 +272,7 @@ function prepareClock() {
   $('#state').innerHTML = '<i></i><span>Ready</span>'
   $('#hint').className = ''
   $('#hint').innerHTML = pinky
-    ? matrix
-      ? 'Camera check on · use your thumb for spaces'
-      : 'Use your pinkies · thumb for spaces'
+    ? pinkyHint()
     : icon('keyboard') + 'Type to start'
 }
 function setText(selector, value) {
@@ -286,15 +301,7 @@ function clock() {
   if (notice && performance.now() >= noticeUntil) notice = ''
   if (live) {
     $('#hint').classList.toggle('feedback', Boolean(notice))
-    setText(
-      '#hint',
-      notice ||
-        (pinky
-          ? matrix
-            ? 'Camera check on · use your thumb for spaces'
-            : 'Use your pinkies · thumb for spaces'
-          : 'Keep typing'),
-    )
+    setText('#hint', notice || (pinky ? pinkyHint() : 'Keep typing'))
   }
 }
 function feedback(message) {
@@ -313,9 +320,10 @@ function refillPassage() {
     if (refillFor !== owner || run !== owner || owner.finished) return
     refillFor = null
     const extension = passage(options, pinky, 60)
-    owner.prompt += ' ' + extension
+    const addition = (pinky ? '' : ' ') + extension
+    owner.prompt += addition
     passageView.append(extension)
-    $('#read-prompt').append(' ' + extension)
+    $('#read-prompt').append(addition)
   }
   if (remaining === 0) {
     refillFor = owner
@@ -330,6 +338,7 @@ function refillPassage() {
 }
 function inputChar(ch) {
   if (!ch || ch.length !== 1 || run.finished || $('dialog[open]')) return
+  if (pinky && ch === ' ') return
   const now = performance.now()
   if (timed() && elapsed(now) >= duration()) {
     finish(duration())
@@ -337,7 +346,7 @@ function inputChar(ch) {
   }
   const starting = run.started === null
   if (starting) {
-    if (ch === ' ' && !(pinky && (options.strict || matrix))) return
+    if (ch === ' ') return
     run.started = now
     tick = setInterval(clock, 150)
     $('.practice').classList.add('running')
@@ -410,7 +419,9 @@ function backspace(word = false) {
   } while (
     word &&
     run.edits.length &&
-    run.prompt[run.entered.length - 1] !== ' '
+    (pinky
+      ? run.entered.length % pinkyGroupSize !== 0
+      : run.prompt[run.entered.length - 1] !== ' ')
   )
   passageView.paintRange(run, run.entered.length, end)
   notice = ''
@@ -589,6 +600,7 @@ function openHistory() {
   void renderHistory()
 }
 function bind() {
+  bindThemes(() => focusInput())
   $('#sound').onclick = () => {
     setting('sound', !options.sound)
     soundUI()
